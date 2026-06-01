@@ -37,7 +37,7 @@ pub fn show_status(
         format!("{}p", game.last_min_pushes)
     };
     text.sections[0].value = format!(
-        "WASD/Arrows — push the GOLD block onto the MAGENTA goal; brown blocks are obstacles. R for new.\n\
+        "WASD/Arrows — push the bright blocks onto the matching goal tiles; brown blocks are obstacles. R for new.\n\
          Puzzle #{}  seed {:08x}   Blockers {}   Solver {} total / {}p main",
         game.reset_count,
         game.last_seed,

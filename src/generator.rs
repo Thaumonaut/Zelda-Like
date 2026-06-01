@@ -21,10 +21,12 @@ pub struct GeneratedLayout {
     pub walls: Vec<(i32, i32)>,
     pub bowls: Vec<Vec<(i32, i32)>>,
     pub player: (i32, i32),
-    /// The single block the player must deliver to `main_goal` to win.
-    pub main_block: (i32, i32),
+    /// The block the player delivers to `main_goal` to win, for single-main-
+    /// block motifs. `None` for multi-goal motifs (which use `goal_stones` /
+    /// `plates` instead).
+    pub main_block: Option<(i32, i32)>,
     /// Target tile for `main_block`; win fires when the block rests there.
-    pub main_goal: (i32, i32),
+    pub main_goal: Option<(i32, i32)>,
     pub victory_pos: (i32, i32),
     pub seed: u64,
     /// Total push count of the composed solution (sum of gate depths). `None`
@@ -49,43 +51,46 @@ pub fn compose_layout(seed: u64) -> Option<GeneratedLayout> {
     let (map, origin) = crate::gates::GATES[i];
     let m = crate::gates::parse_map(map, origin);
     let walls = crate::gates::walls_filling_interior(&m.floors);
-    let main_block = m.main_block?;
-    let main_goal = m.main_goal?;
-    let player = m.player.unwrap_or(main_block);
+    let main_block = m.main_block;
+    let main_goal = m.main_goal;
+    let player = m.player.or(main_block).unwrap_or((0, 0));
 
-    let mut layout = GeneratedLayout {
-        goal_stones: Vec::new(),
+    // The solver's model is "every plate covered by a goal stone". Both motif
+    // families map onto it: a single-main-block gate is one goal stone (the
+    // main block) onto one plate (its goal tile); a multi-goal gate uses its
+    // goal stones and plates directly. Instrumental blocks are obstacles the
+    // solver may also shove. A gate that isn't solvable is rejected (None), so
+    // the runtime's "generation failed" path catches a broken template.
+    let mut goals = m.goal_stones.clone();
+    goals.extend(main_block);
+    let mut plates = m.plates.clone();
+    plates.extend(main_goal);
+
+    let puzzle = Puzzle {
+        walls: walls.clone(),
+        plates: plates.clone(),
+        player_start: player,
+        initial_goals: goals,
+        initial_blockers: m.instrumental.clone(),
+    };
+    let result = solve(&puzzle)?;
+
+    Some(GeneratedLayout {
+        goal_stones: m.goal_stones,
         blocker_stones: m.instrumental,
-        plates: Vec::new(),
+        plates: m.plates,
         walls,
         bowls: Vec::new(),
         player,
         main_block,
         main_goal,
-        victory_pos: main_goal,
+        // For multi-goal gates (no main goal) the victory pickup spawns at the
+        // player start, which is always reachable.
+        victory_pos: main_goal.or(m.player).unwrap_or((0, 0)),
         seed,
-        solve_pushes: None,
-        per_stone_min_pushes: 0,
-    };
-
-    // Verify the composed gate with the A* solver and record the optimal push
-    // count. The solver's model is "deliver the one goal stone onto the one
-    // plate"; we map the main block to that goal stone, the main goal tile to
-    // the plate, and the instrumental blockers to obstacles it may also shove.
-    // A gate that somehow isn't solvable is rejected (None) rather than shipped
-    // — so the runtime's "generation failed" path catches a broken template.
-    let puzzle = Puzzle {
-        walls: layout.walls.clone(),
-        plates: vec![layout.main_goal],
-        player_start: layout.player,
-        initial_goals: vec![layout.main_block],
-        initial_blockers: layout.blocker_stones.clone(),
-    };
-    let result = solve(&puzzle)?;
-    layout.solve_pushes = Some(result.pushes);
-    layout.per_stone_min_pushes = result.per_stone_pushes.iter().min().copied().unwrap_or(0);
-
-    Some(layout)
+        solve_pushes: Some(result.pushes),
+        per_stone_min_pushes: result.per_stone_pushes.iter().min().copied().unwrap_or(0),
+    })
 }
 
 /// Derive a fresh puzzle seed from the reset counter and a time sample, mixed

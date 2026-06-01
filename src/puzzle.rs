@@ -89,21 +89,28 @@ pub fn pickup_victory_item(
     }
 }
 
-/// Win condition for composed (gate) puzzles: the main block resting on the
-/// main goal tile. Runs after `animate_grid_movers` so it sees the block's eased
-/// position settle onto the goal.
+/// Win condition for composed (gate) puzzles. Two motif families, two checks:
+/// single-main-block gates win when the main block rests on the main goal;
+/// multi-goal gates win when every plate is covered by a goal stone. Runs after
+/// `update_pressure_plates` so `plates_active` is current.
 pub fn check_main_goal(
     mut game: ResMut<GameState>,
+    reactions: Res<Reactions>,
     main_q: Query<&Transform, With<MainBlock>>,
     goal_q: Query<&Transform, With<MainGoal>>,
 ) {
     if game.won {
         return;
     }
-    let (Ok(block), Ok(goal)) = (main_q.get_single(), goal_q.get_single()) else {
-        return;
-    };
-    if block.translation.distance(goal.translation) < TILE * 0.5 {
+    // Single-main-block motifs (push the main block onto its goal tile).
+    if let (Ok(block), Ok(goal)) = (main_q.get_single(), goal_q.get_single()) {
+        if block.translation.distance(goal.translation) < TILE * 0.5 {
+            game.won = true;
+            return;
+        }
+    }
+    // Multi-goal motifs (every plate covered).
+    if reactions.plates_total > 0 && reactions.plates_active >= reactions.plates_total {
         game.won = true;
     }
 }

@@ -161,8 +161,12 @@ pub fn apply_generated_layout(
     for &(gx, gy) in &layout.goal_stones {
         spawn_goal_stone(commands, gx, gy);
     }
-    spawn_main_goal(commands, layout.main_goal.0, layout.main_goal.1);
-    spawn_main_block(commands, layout.main_block.0, layout.main_block.1);
+    if let Some((gx, gy)) = layout.main_goal {
+        spawn_main_goal(commands, gx, gy);
+    }
+    if let Some((gx, gy)) = layout.main_block {
+        spawn_main_block(commands, gx, gy);
+    }
     spawn_player(commands, layout.player.0, layout.player.1);
 }
 

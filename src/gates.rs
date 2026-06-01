@@ -25,6 +25,10 @@ pub struct ParsedMap {
     pub main_goal: Option<(i32, i32)>,
     /// Pushable obstacle blocks (blockers) that gate the main block's path.
     pub instrumental: Vec<(i32, i32)>,
+    /// Goal stones for multi-goal motifs — each must land on a plate.
+    pub goal_stones: Vec<(i32, i32)>,
+    /// Plates for multi-goal motifs (a goal stone resting on each = win).
+    pub plates: Vec<(i32, i32)>,
     pub player: Option<(i32, i32)>,
 }
 
@@ -47,6 +51,14 @@ pub fn parse_map(rows: &[&str], origin: (i32, i32)) -> ParsedMap {
                 'B' => {
                     m.floors.push(cell);
                     m.instrumental.push(cell);
+                }
+                'S' => {
+                    m.floors.push(cell);
+                    m.goal_stones.push(cell);
+                }
+                'P' => {
+                    m.floors.push(cell);
+                    m.plates.push(cell);
                 }
                 '@' => {
                     m.floors.push(cell);
@@ -165,12 +177,37 @@ pub const GATE_2A: &[&str] = &[
 /// Top-left origin of `GATE_2A` within the interior grid.
 pub const GATE_2A_ORIGIN: (i32, i32) = (-3, 2);
 
+/// **Box-ordering** motif — multiple goal stones (`S`) and plates (`P`) where
+/// the *delivery order* is forced by geometry. Two boxes feed a 1-wide
+/// dead-end whose far cell is the back plate; once the near plate is filled the
+/// back one is unreachable, so the back plate must be filled first. The boxes
+/// start separated with an open service row above, so the player can get
+/// behind each one (no two-boxes-in-a-row deadlock). The operation is "work out
+/// the right order", not "clear an obstruction".
+///
+/// ```text
+///   #########
+///   #@......#   open service row — lets the player reach behind either box
+///   #.S.S.PP#   two boxes (separated), then near + back plates (dead-end at right)
+///   #########
+/// ```
+pub const GATE_3A: &[&str] = &[
+    "#########",
+    "#@......#",
+    "#.S.S.PP#",
+    "#########",
+];
+
+/// Top-left origin of `GATE_3A` within the interior grid.
+pub const GATE_3A_ORIGIN: (i32, i32) = (-5, 2);
+
 /// The motif vocabulary: each entry is a distinct, solver-verified Sokoban
 /// puzzle, and the composer picks one per seed. Variety here comes from
-/// spanning *different operations* (obstruction removal, push-access, …), not
-/// from re-skinning a single trick. New motifs get appended as they're built.
+/// spanning *different operations* (obstruction removal, push-access,
+/// box-ordering, …), not from re-skinning a single trick.
 pub const GATES: &[(&[&str], (i32, i32))] = &[
     (GATE_1A, GATE_1A_ORIGIN), // obstruction removal — single shove
     (GATE_1B, GATE_1B_ORIGIN), // obstruction removal — two-step chain
     (GATE_2A, GATE_2A_ORIGIN), // push-access — move A to push B
+    (GATE_3A, GATE_3A_ORIGIN), // box-ordering — fill the back plate first
 ];

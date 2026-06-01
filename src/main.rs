@@ -67,8 +67,8 @@ fn main() {
             (
                 player::player_step,
                 player::animate_grid_movers.after(player::player_step),
-                puzzle::check_main_goal.after(player::animate_grid_movers),
                 puzzle::update_pressure_plates.after(player::animate_grid_movers),
+                puzzle::check_main_goal.after(puzzle::update_pressure_plates),
                 puzzle::spawn_victory_item.after(puzzle::update_pressure_plates),
                 puzzle::pickup_victory_item.after(puzzle::spawn_victory_item),
                 puzzle::request_reset,
