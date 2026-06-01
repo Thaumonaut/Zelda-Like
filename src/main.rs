@@ -19,14 +19,20 @@ mod hud;
 mod player;
 mod puzzle;
 mod resources;
+// Seeded PRNG, idle until 1b uses it to pick and place gates during
+// composition (Stage 1a is deterministic).
+#[allow(dead_code)]
 mod rng;
+// Retained for the upcoming gate-verification pass (computes each gate's forced
+// push count); not yet wired into runtime generation.
+#[allow(dead_code)]
 mod solver;
 mod spawn;
 
 use bevy::prelude::*;
 
 use crate::resources::{
-    BowlMap, CurrentPuzzle, GameState, PendingGeneration, PushState, Reactions,
+    BowlMap, CurrentPuzzle, GameState, PendingGeneration, Reactions,
     ResetPuzzleEvent, RetryPuzzleEvent,
 };
 use crate::spawn::setup;
@@ -51,7 +57,6 @@ fn main() {
         .insert_resource(ClearColor(Color::rgb(0.10, 0.10, 0.14)))
         .init_resource::<Reactions>()
         .init_resource::<GameState>()
-        .init_resource::<PushState>()
         .init_resource::<BowlMap>()
         .init_resource::<PendingGeneration>()
         .init_resource::<CurrentPuzzle>()
@@ -61,11 +66,10 @@ fn main() {
         .add_systems(
             Update,
             (
-                player::player_movement,
-                player::process_push_charge.after(player::player_movement),
-                player::animate_blocks.after(player::process_push_charge),
-                puzzle::check_main_goal.after(player::animate_blocks),
-                puzzle::update_pressure_plates.after(player::animate_blocks),
+                player::player_step,
+                player::animate_grid_movers.after(player::player_step),
+                puzzle::check_main_goal.after(player::animate_grid_movers),
+                puzzle::update_pressure_plates.after(player::animate_grid_movers),
                 puzzle::spawn_victory_item.after(puzzle::update_pressure_plates),
                 puzzle::pickup_victory_item.after(puzzle::spawn_victory_item),
                 puzzle::request_reset,

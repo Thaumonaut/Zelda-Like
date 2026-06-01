@@ -90,7 +90,7 @@ pub fn pickup_victory_item(
 }
 
 /// Win condition for composed (gate) puzzles: the main block resting on the
-/// main goal tile. Runs after `animate_blocks` so it sees the block's eased
+/// main goal tile. Runs after `animate_grid_movers` so it sees the block's eased
 /// position settle onto the goal.
 pub fn check_main_goal(
     mut game: ResMut<GameState>,

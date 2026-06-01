@@ -28,7 +28,10 @@ use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 use std::hash::{Hash, Hasher};
 
-use crate::config::{GRID_X_MAX, GRID_X_MIN, GRID_Y_MAX, GRID_Y_MIN, SOLVER_BUDGET};
+use crate::config::{GRID_X_MAX, GRID_X_MIN, GRID_Y_MAX, GRID_Y_MIN};
+
+/// Max unique states the A* solver explores before giving up on a candidate.
+const SOLVER_BUDGET: usize = 10_000;
 
 pub struct Puzzle {
     pub walls: Vec<(i32, i32)>,

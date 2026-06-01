@@ -31,22 +31,6 @@ pub struct GameState {
     pub victory_pos: (i32, i32),
 }
 
-/// Tracks an in-progress charged push.
-#[derive(Resource, Default)]
-pub struct PushState {
-    pub target: Option<Entity>,
-    pub dir: IVec2,
-    pub charge: f32,
-}
-
-impl PushState {
-    pub fn clear(&mut self) {
-        self.target = None;
-        self.dir = IVec2::ZERO;
-        self.charge = 0.0;
-    }
-}
-
 /// Trigger a brand-new puzzle generation. Fired by the R key and the "Next"
 /// UI button. Name is kept for the existing R-key handler — semantically
 /// this is "next puzzle," not "reset current puzzle."

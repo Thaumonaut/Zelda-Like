@@ -35,8 +35,10 @@ pub struct Wall;
 
 /// One cell of a bowl. Bowls are sunken regions of the floor — blocks can be
 /// pushed within a bowl but not across its boundary in either direction. The
-/// inner `u32` is the bowl's id (cells of the same bowl share an id).
+/// inner `u32` is the bowl's id (cells of the same bowl share an id). The id is
+/// dormant while bowls are disabled; kept for when they return as a gate type.
 #[derive(Component)]
+#[allow(dead_code)]
 pub struct Bowl(pub u32);
 
 #[derive(Component)]

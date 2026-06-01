@@ -1,10 +1,16 @@
-//! Player movement + the charged-push pipeline.
+//! Grid-locked, tap-to-step player movement.
 //!
-//! Pushables act as walls during the charge — the player can never penetrate
-//! one. Walking straight into a block (cardinal input only) starts a charge;
-//! when the timer crosses PUSH_CHARGE_TIME the block's grid target jumps one
-//! tile and `animate_blocks` glides the translation toward it. Bowls confine
-//! blocks to their starting region; pushes across bowl boundaries are refused.
+//! Each press of a cardinal direction steps the player exactly one tile, as
+//! long as the player has finished gliding into its current tile. Stepping
+//! into a pushable block shoves it one tile if the cell beyond is clear (the
+//! Sokoban rule). Holding a direction auto-repeats: a fresh step fires every
+//! time the glide settles, so crossing open ground stays brisk without a
+//! separate repeat timer.
+//!
+//! Movement is resolved at the cell level — a step is validated against walls
+//! and blocks *before* it commits — so the player can never overlap geometry
+//! and no continuous collision pass is needed. `animate_grid_movers` eases the
+//! visible translation toward each mover's logical target cell.
 
 use bevy::prelude::*;
 
@@ -12,226 +18,134 @@ use crate::components::*;
 use crate::config::*;
 use crate::resources::*;
 
-pub fn player_movement(
+/// Distance (px) within which a mover counts as "settled" on its target cell.
+/// Player input is only accepted while the player is settled.
+const SETTLE_EPS: f32 = 0.75;
+
+pub fn player_step(
     keys: Res<Input<KeyCode>>,
-    time: Res<Time>,
-    walls: Query<&Transform, (With<Wall>, Without<Player>, Without<Pushable>)>,
-    blocks: Query<
-        (Entity, &Transform, &GridTarget),
-        (With<Pushable>, Without<Player>, Without<Wall>),
-    >,
-    mut player_q: Query<&mut Transform, (With<Player>, Without<Wall>, Without<Pushable>)>,
-    mut push_state: ResMut<PushState>,
-) {
-    let Ok(mut t) = player_q.get_single_mut() else {
-        push_state.clear();
-        return;
-    };
-
-    let mut intent_x = 0i32;
-    let mut intent_y = 0i32;
-    if keys.pressed(KeyCode::W) || keys.pressed(KeyCode::Up) {
-        intent_y += 1;
-    }
-    if keys.pressed(KeyCode::S) || keys.pressed(KeyCode::Down) {
-        intent_y -= 1;
-    }
-    if keys.pressed(KeyCode::A) || keys.pressed(KeyCode::Left) {
-        intent_x -= 1;
-    }
-    if keys.pressed(KeyCode::D) || keys.pressed(KeyCode::Right) {
-        intent_x += 1;
-    }
-
-    if intent_x == 0 && intent_y == 0 {
-        push_state.clear();
-        return;
-    }
-
-    let mag = ((intent_x * intent_x + intent_y * intent_y) as f32).sqrt();
-    let dx = intent_x as f32 / mag * PLAYER_SPEED * time.delta_seconds();
-    let dy = intent_y as f32 / mag * PLAYER_SPEED * time.delta_seconds();
-
-    let mut blocked_on_x: Option<Entity> = None;
-    let mut blocked_on_y: Option<Entity> = None;
-
-    if dx != 0.0 {
-        t.translation.x += dx;
-        if hits_any_wall(t.translation.truncate(), PLAYER_HALF, &walls) {
-            t.translation.x -= dx;
-        } else if let Some(e) = first_block_overlap(t.translation.truncate(), &blocks) {
-            t.translation.x -= dx;
-            blocked_on_x = Some(e);
-        }
-    }
-    if dy != 0.0 {
-        t.translation.y += dy;
-        if hits_any_wall(t.translation.truncate(), PLAYER_HALF, &walls) {
-            t.translation.y -= dy;
-        } else if let Some(e) = first_block_overlap(t.translation.truncate(), &blocks) {
-            t.translation.y -= dy;
-            blocked_on_y = Some(e);
-        }
-    }
-
-    // Charge only on pure cardinal input. Diagonals slide past blocks.
-    let cardinal = (intent_x == 0) != (intent_y == 0);
-    let (target, dir) = if !cardinal {
-        (None, IVec2::ZERO)
-    } else if intent_x != 0 {
-        (blocked_on_x, IVec2::new(intent_x, 0))
-    } else {
-        (blocked_on_y, IVec2::new(0, intent_y))
-    };
-
-    match target {
-        Some(entity) => {
-            if push_state.target != Some(entity) || push_state.dir != dir {
-                push_state.target = Some(entity);
-                push_state.dir = dir;
-                push_state.charge = 0.0;
-            }
-        }
-        None => push_state.clear(),
-    }
-}
-
-fn hits_any_wall(
-    pos: Vec2,
-    half: f32,
-    walls: &Query<&Transform, (With<Wall>, Without<Player>, Without<Pushable>)>,
-) -> bool {
-    let extent = half + WALL_HALF;
-    walls.iter().any(|w| {
-        (pos.x - w.translation.x).abs() < extent
-            && (pos.y - w.translation.y).abs() < extent
-    })
-}
-
-/// Player-vs-block AABB overlap, treating the block as occupying *both* its
-/// visual position (translation, which includes the charge lean and any glide
-/// in progress) AND its logical position (grid target). The logical check
-/// stops the player from drifting forward into the gap the lean opens up;
-/// the visual check stops the player from walking through the block while
-/// it's mid-glide.
-fn first_block_overlap(
-    pos: Vec2,
-    blocks: &Query<
-        (Entity, &Transform, &GridTarget),
-        (With<Pushable>, Without<Player>, Without<Wall>),
-    >,
-) -> Option<Entity> {
-    let extent = PLAYER_HALF + BLOCK_HALF;
-    blocks.iter().find_map(|(e, t, gt)| {
-        let dvx = pos.x - t.translation.x;
-        let dvy = pos.y - t.translation.y;
-        let dgx = pos.x - gt.0.x;
-        let dgy = pos.y - gt.0.y;
-        let hit_visual = dvx.abs() < extent && dvy.abs() < extent;
-        let hit_grid = dgx.abs() < extent && dgy.abs() < extent;
-        (hit_visual || hit_grid).then_some(e)
-    })
-}
-
-pub fn process_push_charge(
-    time: Res<Time>,
-    mut push_state: ResMut<PushState>,
-    walls: Query<&Transform, (With<Wall>, Without<Pushable>)>,
     bowl_map: Res<BowlMap>,
-    mut block_q: Query<(Entity, &Transform, &mut GridTarget), With<Pushable>>,
+    walls: Query<&Transform, (With<Wall>, Without<Pushable>, Without<Player>)>,
+    mut blocks: Query<(Entity, &mut GridTarget), (With<Pushable>, Without<Player>)>,
+    mut player_q: Query<(&Transform, &mut GridTarget), (With<Player>, Without<Pushable>)>,
 ) {
-    let Some(target_entity) = push_state.target else {
+    let Ok((p_tf, mut p_target)) = player_q.get_single_mut() else {
         return;
     };
 
-    push_state.charge += time.delta_seconds();
-    if push_state.charge < PUSH_CHARGE_TIME {
+    // Accept a step only once the player has glided onto its target cell.
+    // This is also what gives hold-to-repeat its cadence: a held key fires one
+    // step per settle, never mid-glide.
+    if p_tf.translation.truncate().distance(p_target.0) > SETTLE_EPS {
         return;
     }
 
-    // Snapshot every block's grid target — that's its *logical* cell. Use
-    // grid targets (not translations) so a block heading toward cell X
-    // reserves X for itself even mid-glide.
-    let positions: Vec<(Entity, Vec2)> = block_q
+    let dir = pressed_direction(&keys);
+    if dir == IVec2::ZERO {
+        return;
+    }
+
+    let cur = vec2_to_cell(p_target.0);
+    let next = (cur.0 + dir.x, cur.1 + dir.y);
+
+    // A wall (including the border and the interior fill) blocks outright.
+    if cell_has_wall(next, &walls) {
+        return;
+    }
+
+    // Snapshot block cells so we can test occupancy before mutating.
+    let block_cells: Vec<(Entity, (i32, i32))> =
+        blocks.iter().map(|(e, gt)| (e, vec2_to_cell(gt.0))).collect();
+    let block_here = block_cells
         .iter()
-        .map(|(e, _, gt)| (e, gt.0))
-        .collect();
-    let Ok((_, _, mut grid_target)) = block_q.get_mut(target_entity) else {
-        push_state.clear();
-        return;
-    };
+        .find(|(_, c)| *c == next)
+        .map(|(e, _)| *e);
 
-    let dir = Vec2::new(push_state.dir.x as f32, push_state.dir.y as f32);
-    let next = grid_target.0 + dir * TILE;
-    let cur_cell = vec2_to_cell(grid_target.0);
-    let next_cell = vec2_to_cell(next);
-
-    let bw_extent = BLOCK_HALF + WALL_HALF;
-    let bb_extent = BLOCK_HALF * 2.0;
-    let into_wall = walls.iter().any(|w| {
-        (next.x - w.translation.x).abs() < bw_extent
-            && (next.y - w.translation.y).abs() < bw_extent
-    });
-    let into_block = positions.iter().any(|(e, p)| {
-        *e != target_entity
-            && (next.x - p.x).abs() < bb_extent
-            && (next.y - p.y).abs() < bb_extent
-    });
-    // Trap-bowl rule:
-    //   outside → outside        OK
-    //   outside → bowl X         OK (entering the trap)
-    //   bowl X  → same bowl X    OK (moving within)
-    //   bowl X  → outside        REFUSED (no exit)
-    //   bowl X  → bowl Y         REFUSED (no crossing)
-    let cur_region = bowl_map.cells.get(&cur_cell).copied();
-    let next_region = bowl_map.cells.get(&next_cell).copied();
-    let bowl_blocked = match (cur_region, next_region) {
-        (None, None) => false,
-        (None, Some(_)) => false,
-        (Some(x), Some(y)) if x == y => false,
-        _ => true,
-    };
-
-    if into_wall || into_block || bowl_blocked {
-        push_state.charge = PUSH_CHARGE_TIME;
-        return;
+    match block_here {
+        Some(block_e) => {
+            // Pushing: the cell beyond the block must be free and bowl-legal.
+            let beyond = (next.0 + dir.x, next.1 + dir.y);
+            if cell_has_wall(beyond, &walls) {
+                return;
+            }
+            if block_cells.iter().any(|(_, c)| *c == beyond) {
+                return;
+            }
+            if !bowl_allows(next, beyond, &bowl_map) {
+                return;
+            }
+            if let Ok((_, mut bt)) = blocks.get_mut(block_e) {
+                bt.0 = cell_to_world(beyond);
+            }
+            p_target.0 = cell_to_world(next);
+        }
+        None => {
+            // Empty floor: just step in.
+            p_target.0 = cell_to_world(next);
+        }
     }
+}
 
-    grid_target.0 = next;
-    push_state.charge = 0.0;
+/// First pressed cardinal direction, vertical taking priority over horizontal
+/// when two axes are held. Returns `IVec2::ZERO` when nothing is pressed.
+fn pressed_direction(keys: &Input<KeyCode>) -> IVec2 {
+    if keys.pressed(KeyCode::W) || keys.pressed(KeyCode::Up) {
+        IVec2::new(0, 1)
+    } else if keys.pressed(KeyCode::S) || keys.pressed(KeyCode::Down) {
+        IVec2::new(0, -1)
+    } else if keys.pressed(KeyCode::A) || keys.pressed(KeyCode::Left) {
+        IVec2::new(-1, 0)
+    } else if keys.pressed(KeyCode::D) || keys.pressed(KeyCode::Right) {
+        IVec2::new(1, 0)
+    } else {
+        IVec2::ZERO
+    }
 }
 
 fn vec2_to_cell(v: Vec2) -> (i32, i32) {
     ((v.x / TILE).round() as i32, (v.y / TILE).round() as i32)
 }
 
-pub fn animate_blocks(
-    time: Res<Time>,
-    push_state: Res<PushState>,
-    mut q: Query<(Entity, &mut Transform, &GridTarget), With<Pushable>>,
-) {
-    let alpha = 1.0 - (-BLOCK_GLIDE_RATE * time.delta_seconds()).exp();
-    for (entity, mut t, target) in q.iter_mut() {
-        // The block currently being charged leans toward its push direction
-        // as a visible windup — small offset proportional to charge progress.
-        // When the charge fires the offset resets to 0 and the lerp glides
-        // the block forward into the new grid cell; when the player releases
-        // it springs back to its current cell.
-        let visual_target = if push_state.target == Some(entity) {
-            let progress = (push_state.charge / PUSH_CHARGE_TIME).clamp(0.0, 1.0);
-            let dir = Vec2::new(push_state.dir.x as f32, push_state.dir.y as f32);
-            target.0 + dir * (progress * PUSH_CHARGE_OFFSET)
-        } else {
-            target.0
-        };
+fn cell_to_world(c: (i32, i32)) -> Vec2 {
+    Vec2::new(c.0 as f32 * TILE, c.1 as f32 * TILE)
+}
 
+fn cell_has_wall(
+    cell: (i32, i32),
+    walls: &Query<&Transform, (With<Wall>, Without<Pushable>, Without<Player>)>,
+) -> bool {
+    walls
+        .iter()
+        .any(|w| vec2_to_cell(w.translation.truncate()) == cell)
+}
+
+/// Trap-bowl rule for a block moving `from` → `to`:
+///   outside → outside     OK        bowl X → same bowl X   OK
+///   outside → bowl X      OK        bowl X → outside       REFUSED
+///                                   bowl X → bowl Y        REFUSED
+fn bowl_allows(from: (i32, i32), to: (i32, i32), bowl_map: &BowlMap) -> bool {
+    let cur = bowl_map.cells.get(&from).copied();
+    let nxt = bowl_map.cells.get(&to).copied();
+    match (cur, nxt) {
+        (None, None) => true,
+        (None, Some(_)) => true,
+        (Some(x), Some(y)) if x == y => true,
+        _ => false,
+    }
+}
+
+/// Ease every grid mover (the player and all pushable blocks) toward its
+/// logical target cell. Snaps when within half a pixel so "settled" is exact.
+pub fn animate_grid_movers(time: Res<Time>, mut q: Query<(&mut Transform, &GridTarget)>) {
+    let alpha = 1.0 - (-BLOCK_GLIDE_RATE * time.delta_seconds()).exp();
+    for (mut t, target) in q.iter_mut() {
         let cur = t.translation.truncate();
-        if cur.distance_squared(visual_target) < 0.25 {
-            t.translation.x = visual_target.x;
-            t.translation.y = visual_target.y;
+        if cur.distance_squared(target.0) < 0.25 {
+            t.translation.x = target.0.x;
+            t.translation.y = target.0.y;
             continue;
         }
-        t.translation.x = cur.x + (visual_target.x - cur.x) * alpha;
-        t.translation.y = cur.y + (visual_target.y - cur.y) * alpha;
+        t.translation.x = cur.x + (target.0.x - cur.x) * alpha;
+        t.translation.y = cur.y + (target.0.y - cur.y) * alpha;
     }
 }

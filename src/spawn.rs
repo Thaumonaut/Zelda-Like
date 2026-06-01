@@ -189,7 +189,8 @@ pub fn spawn_wall(commands: &mut Commands, gx: i32, gy: i32) {
 }
 
 pub fn spawn_player(commands: &mut Commands, gx: i32, gy: i32) {
-    let mut t = Transform::from_translation(grid(gx, gy));
+    let pos = grid(gx, gy);
+    let mut t = Transform::from_translation(pos);
     t.translation.z = 1.0;
     commands.spawn((
         SpriteBundle {
@@ -202,6 +203,7 @@ pub fn spawn_player(commands: &mut Commands, gx: i32, gy: i32) {
             ..default()
         },
         Player,
+        GridTarget(pos.truncate()),
         PuzzleEntity,
     ));
 }
