@@ -201,13 +201,40 @@ pub const GATE_3A: &[&str] = &[
 /// Top-left origin of `GATE_3A` within the interior grid.
 pub const GATE_3A_ORIGIN: (i32, i32) = (-5, 2);
 
+/// **Redirect** motif (the reliably-authorable cousin of park-and-retrieve):
+/// the box can't be pushed straight onto its plate. You push it to a corner,
+/// then reposition to a perpendicular side and push it from there onto the
+/// plate — handling the same box in two phases with a walk-around between. The
+/// operation is approach-planning, distinct from clearing an obstruction.
+///
+/// Box `S` can only land on plate `P` (below the corner) via a downward push,
+/// and only reaches the corner via a rightward push, so the two pushes must be
+/// from different sides with a reposition (up onto the ledge) in between.
+///
+/// ```text
+///   ###..#   ledge the player climbs to get above the corner
+///   @.S..#   player, box S, and the lane to the corner (far-right wall stops it)
+///   ####P#   plate, directly below the corner cell
+///   ######
+/// ```
+pub const GATE_4A: &[&str] = &[
+    "###..#",
+    "@.S..#",
+    "####P#",
+    "######",
+];
+
+/// Top-left origin of `GATE_4A` within the interior grid.
+pub const GATE_4A_ORIGIN: (i32, i32) = (-2, 2);
+
 /// The motif vocabulary: each entry is a distinct, solver-verified Sokoban
 /// puzzle, and the composer picks one per seed. Variety here comes from
 /// spanning *different operations* (obstruction removal, push-access,
-/// box-ordering, …), not from re-skinning a single trick.
+/// box-ordering, redirect, …), not from re-skinning a single trick.
 pub const GATES: &[(&[&str], (i32, i32))] = &[
     (GATE_1A, GATE_1A_ORIGIN), // obstruction removal — single shove
     (GATE_1B, GATE_1B_ORIGIN), // obstruction removal — two-step chain
     (GATE_2A, GATE_2A_ORIGIN), // push-access — move A to push B
     (GATE_3A, GATE_3A_ORIGIN), // box-ordering — fill the back plate first
+    (GATE_4A, GATE_4A_ORIGIN), // redirect — push to corner, reposition, push onto plate
 ];
