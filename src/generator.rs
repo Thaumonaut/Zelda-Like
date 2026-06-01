@@ -245,25 +245,95 @@ pub fn generate_layout(seed: u64) -> Option<GeneratedLayout> {
     compose_layout(seed)
 }
 
-/// Compose a room from the hand-crafted gate library. The seed deterministically
-/// picks a starting gate; we then rotate through the registry and return the
-/// first one the solver verifies solvable. Hand-authored gates are all solvable
-/// by construction, so the rotation is a safety net (e.g. against a future
-/// editing mistake), not an expected fallback. Returns `None` only if *no* gate
-/// solves — which surfaces as the generation-failed HUD state.
+/// Minimum optimal push count a composed room must clear. A floor against the
+/// rare degenerate roll; the assembler reliably produces 7+ and the featured
+/// gates 5+, so this only ever rejects pathological cases.
+const COMPOSE_MIN_PUSHES: usize = 5;
+
+/// Compose a room from the puzzle-part library. Most rolls **procedurally
+/// assemble** a fresh room by snapping ENTRY · middles · EXIT parts together
+/// (`gates::assemble`); a minority drop in a hand-tuned featured gate as a
+/// set-piece. Either way the solver verifies the result and records its push
+/// count, and we retry a handful of derived seeds until one clears the push
+/// floor. Returns `None` only if nothing across all attempts verified — which
+/// surfaces as the generation-failed HUD state.
 pub fn compose_layout(seed: u64) -> Option<GeneratedLayout> {
     let gates = crate::gates::GATES;
-    if gates.is_empty() {
-        return None;
+
+    for attempt in 0..8u64 {
+        let s = mix_seed(seed ^ attempt.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+
+        // ~1 in 4 rolls features a curated whole gate; the rest assemble.
+        let layout = if !gates.is_empty() && s % 4 == 0 {
+            let gate = &gates[(s >> 8) as usize % gates.len()];
+            build_gate_layout(gate, seed)
+        } else {
+            build_assembled_layout(crate::gates::assemble(s), seed)
+        };
+
+        if let Some(layout) = layout {
+            if layout.solve_pushes.unwrap_or(0) >= COMPOSE_MIN_PUSHES {
+                return Some(layout);
+            }
+        }
     }
-    let start = (mix_seed(seed) as usize) % gates.len();
-    for off in 0..gates.len() {
-        let gate = &gates[(start + off) % gates.len()];
+
+    // Fallback: any featured gate solves by construction.
+    for gate in gates {
         if let Some(layout) = build_gate_layout(gate, seed) {
             return Some(layout);
         }
     }
     None
+}
+
+/// Build a layout from a procedurally assembled room and solver-verify it
+/// exactly as `build_gate_layout` does. Returns `None` if the assembly is
+/// somehow malformed or unsolvable (the solver is the guarantee, not the
+/// assembler).
+fn build_assembled_layout(
+    room: crate::gates::AssembledRoom,
+    seed: u64,
+) -> Option<GeneratedLayout> {
+    let m = crate::gates::parse_map(&room.rows, room.origin);
+    let walls = crate::gates::walls_filling_interior(&m.floors);
+    let main_block = m.main_block?;
+    let main_goal = m.main_goal?;
+    let player = m.player.unwrap_or(main_block);
+
+    let puzzle = Puzzle {
+        walls: walls.clone(),
+        plates: vec![main_goal],
+        player_start: player,
+        initial_goals: vec![main_block],
+        initial_blockers: m.instrumental.clone(),
+    };
+    let result = solve(&puzzle)?;
+
+    Some(GeneratedLayout {
+        goal_stones: Vec::new(),
+        blocker_stones: m.instrumental,
+        plates: Vec::new(),
+        walls,
+        bowls: Vec::new(),
+        player,
+        main_block,
+        main_goal,
+        victory_pos: main_goal,
+        seed,
+        gate_name: leak_label(room.label),
+        solve_pushes: Some(result.pushes),
+        per_stone_min_pushes: result.per_stone_pushes.first().copied().unwrap_or(0),
+    })
+}
+
+/// The HUD's gate label is `&'static str`; an assembled room's label is built
+/// at runtime. We intern it once so it satisfies that lifetime. Rooms are
+/// generated on player action (a handful per session), so the leak is bounded
+/// and trivial — far simpler than threading an owned `String` through the
+/// layout/state/HUD just for a debug label.
+fn leak_label(label: String) -> &'static str {
+    Box::leak(label.into_boxed_str())
 }
 
 /// Parse one gate, build its confining walls, and solver-verify that the main
@@ -845,20 +915,64 @@ mod tests {
         }
     }
 
-    /// `compose_layout` should always return one of the library gates for any
-    /// seed, and selection should actually depend on the seed (not a constant).
+    /// `compose_layout` should always return a verified room for any seed, with
+    /// a recorded push count clearing the floor, and the rooms should vary
+    /// (selection/assembly actually depends on the seed).
     #[test]
-    fn compose_selects_gates_by_seed() {
+    fn compose_selects_rooms_by_seed() {
         let mut names = std::collections::HashSet::new();
         for i in 0..256u64 {
-            let layout = compose_layout(next_seed(i as u32, i)).expect("a gate should compose");
-            assert!(layout.solve_pushes.is_some());
+            let layout = compose_layout(next_seed(i as u32, i)).expect("a room should compose");
+            let pushes = layout.solve_pushes.expect("solver ran");
+            assert!(
+                pushes >= COMPOSE_MIN_PUSHES,
+                "composed room below the push floor: {} < {}",
+                pushes,
+                COMPOSE_MIN_PUSHES
+            );
             names.insert(layout.gate_name);
         }
         assert!(
             names.len() > 1,
-            "seed-driven selection only ever picked one gate: {:?}",
+            "seed-driven composition only ever produced one room: {:?}",
             names
         );
+    }
+
+    /// Every procedurally assembled room must be in-bounds, declare M and G,
+    /// contain at least one blocker (so there's a forced pre-clear), and be
+    /// solver-solvable. This is the core guarantee for the part assembler — run
+    /// it over a wide seed sweep so a bad part interface fails loudly.
+    #[test]
+    fn assembled_rooms_are_valid_and_solvable() {
+        for i in 0..400u64 {
+            let seed = next_seed(i as u32, i.wrapping_mul(0x1234_5678));
+            let room = crate::gates::assemble(seed);
+            let m = parse_map(&room.rows, room.origin);
+            for &c in &m.floors {
+                assert!(in_interior(c), "assembled cell {:?} out of bounds (seed {})", c, seed);
+            }
+            let main_block = m.main_block.expect("assembled room has M");
+            let main_goal = m.main_goal.expect("assembled room has G");
+            assert!(
+                !m.instrumental.is_empty(),
+                "assembled room \"{}\" has no blocker (seed {})",
+                room.label,
+                seed
+            );
+            let walls = walls_filling_interior(&m.floors);
+            let player = m.player.unwrap_or(main_block);
+            let puzzle = Puzzle {
+                walls,
+                plates: vec![main_goal],
+                player_start: player,
+                initial_goals: vec![main_block],
+                initial_blockers: m.instrumental,
+            };
+            let pushes = solve(&puzzle)
+                .unwrap_or_else(|| panic!("assembled room \"{}\" unsolvable (seed {})", room.label, seed))
+                .pushes;
+            assert!(pushes > 0, "assembled room solves in zero pushes (seed {})", seed);
+        }
     }
 }

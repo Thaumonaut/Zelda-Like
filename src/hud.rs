@@ -37,17 +37,17 @@ pub fn show_status(
     } else {
         format!("{} pushes", game.last_min_pushes)
     };
-    let gate = if game.last_gate_name.is_empty() {
+    let room = if game.last_gate_name.is_empty() {
         "—"
     } else {
         game.last_gate_name
     };
     text.sections[0].value = format!(
         "WASD/Arrows — push the GOLD block onto the magenta goal. Brown blocks are in the way. R for new.\n\
-         Puzzle #{}  seed {:08x}   Gate \"{}\"   Blockers {}   Optimal {}",
+         Puzzle #{}  seed {:08x}   Room [{}]   Blockers {}   Optimal {}",
         game.reset_count,
         game.last_seed,
-        gate,
+        room,
         game.last_blocker_count,
         total,
     );
