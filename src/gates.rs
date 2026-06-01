@@ -136,16 +136,41 @@ pub const GATE_1B: &[&str] = &[
 /// Top-left origin of `GATE_1B` within the interior grid.
 pub const GATE_1B_ORIGIN: (i32, i32) = (-6, 3);
 
-/// Composer library, keyed by forced-dependency *depth* (number of blockers
-/// that must be cleared, in order, before the main block can reach the goal).
-/// This is the dial: higher depth selects a longer validated chain. Stringing
-/// units into still-deeper chains is the next step on top of this.
-pub fn gate_for_depth(depth: u32) -> (&'static [&'static str], (i32, i32)) {
-    match depth {
-        1 => (GATE_1A, GATE_1A_ORIGIN), // shove one blocker aside
-        _ => (GATE_1B, GATE_1B_ORIGIN), // two-step dependency chain
-    }
-}
+/// **Push-access** motif — a different operation from the obstruction-removal
+/// of 1A/1B. The main block `M`'s path to the goal is already clear; the catch
+/// is that blocker `B` sits in the *only* cell the player can stand in to push
+/// `M` toward the goal. So you must first walk around and shove `B` out of that
+/// stand-cell, then get behind `M` and push it across. "Move one block so you
+/// can move another."
+///
+/// Walls box `M` so it can only travel right, and its sole push stand-cell is
+/// `B`'s; `B` is cleared by stepping above it and shoving it down into the open
+/// cell below.
+///
+/// ```text
+///   #######
+///   #..####   (cell above B — where the player stands to shove it down)
+///   #.BM.G#   B = blocker in the push-stand cell, M = main block, G = goal
+///   #@.####   player; the cell below B is where B goes
+///   #######
+/// ```
+pub const GATE_2A: &[&str] = &[
+    "#######",
+    "#..####",
+    "#.BM.G#",
+    "#@.####",
+    "#######",
+];
 
-/// Number of distinct depths the library currently offers (depths 1..=MAX).
-pub const MAX_GATE_DEPTH: u32 = 2;
+/// Top-left origin of `GATE_2A` within the interior grid.
+pub const GATE_2A_ORIGIN: (i32, i32) = (-3, 2);
+
+/// The motif vocabulary: each entry is a distinct, solver-verified Sokoban
+/// puzzle, and the composer picks one per seed. Variety here comes from
+/// spanning *different operations* (obstruction removal, push-access, …), not
+/// from re-skinning a single trick. New motifs get appended as they're built.
+pub const GATES: &[(&[&str], (i32, i32))] = &[
+    (GATE_1A, GATE_1A_ORIGIN), // obstruction removal — single shove
+    (GATE_1B, GATE_1B_ORIGIN), // obstruction removal — two-step chain
+    (GATE_2A, GATE_2A_ORIGIN), // push-access — move A to push B
+];

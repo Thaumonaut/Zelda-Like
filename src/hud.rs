@@ -19,15 +19,14 @@ pub fn show_status(
     };
 
     if pending.seed.is_some() {
-        text.sections[0].value =
-            "Generating puzzle…\nLooking for a hard one — this can take a moment.".to_string();
+        text.sections[0].value = "Generating puzzle…".to_string();
         return;
     }
 
     if game.generation_failed {
         text.sections[0].value =
-            "Generation failed — couldn't find a puzzle meeting the 20-push-per-stone floor.\n\
-             Press Next or R to try a new seed."
+            "Generation failed — the chosen gate template didn't yield a solvable layout.\n\
+             Press Next or R to try another."
                 .to_string();
         return;
     }
@@ -38,16 +37,13 @@ pub fn show_status(
         format!("{}p", game.last_min_pushes)
     };
     text.sections[0].value = format!(
-        "WASD/Arrows — push the BLUE stones onto plates. Brown stones are blockers. R for new.\n\
-         Puzzle #{}  seed {:08x}   Goals {}  Blockers {}   Min {}p/stone  Total {}   Held {}/{}",
+        "WASD/Arrows — push the GOLD block onto the MAGENTA goal; brown blocks are obstacles. R for new.\n\
+         Puzzle #{}  seed {:08x}   Blockers {}   Solver {} total / {}p main",
         game.reset_count,
         game.last_seed,
-        game.last_goal_count,
         game.last_blocker_count,
-        game.last_per_stone_min,
         total,
-        reactions.plates_active,
-        reactions.plates_total,
+        game.last_per_stone_min,
     );
 }
 
