@@ -23,9 +23,8 @@ mod resources;
 // composition (Stage 1a is deterministic).
 #[allow(dead_code)]
 mod rng;
-// Retained for the upcoming gate-verification pass (computes each gate's forced
-// push count); not yet wired into runtime generation.
-#[allow(dead_code)]
+// A* Sokoban solver — runs at generation time to verify each composed gate is
+// solvable and to compute its optimal push count for the HUD.
 mod solver;
 mod spawn;
 

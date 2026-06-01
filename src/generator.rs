@@ -11,6 +11,8 @@
 //! main-block win condition and the channel/service-route geometry. Multi-gate
 //! chaining and the depth dial land in 1b.
 
+use crate::solver::{solve, Puzzle};
+
 #[derive(Clone)]
 pub struct GeneratedLayout {
     pub goal_stones: Vec<(i32, i32)>,
@@ -51,7 +53,7 @@ pub fn compose_layout(seed: u64) -> Option<GeneratedLayout> {
     let main_goal = m.main_goal?;
     let player = m.player.unwrap_or(main_block);
 
-    Some(GeneratedLayout {
+    let mut layout = GeneratedLayout {
         goal_stones: Vec::new(),
         blocker_stones: m.instrumental,
         plates: Vec::new(),
@@ -64,7 +66,26 @@ pub fn compose_layout(seed: u64) -> Option<GeneratedLayout> {
         seed,
         solve_pushes: None,
         per_stone_min_pushes: 0,
-    })
+    };
+
+    // Verify the composed gate with the A* solver and record the optimal push
+    // count. The solver's model is "deliver the one goal stone onto the one
+    // plate"; we map the main block to that goal stone, the main goal tile to
+    // the plate, and the instrumental blockers to obstacles it may also shove.
+    // A gate that somehow isn't solvable is rejected (None) rather than shipped
+    // — so the runtime's "generation failed" path catches a broken template.
+    let puzzle = Puzzle {
+        walls: layout.walls.clone(),
+        plates: vec![layout.main_goal],
+        player_start: layout.player,
+        initial_goals: vec![layout.main_block],
+        initial_blockers: layout.blocker_stones.clone(),
+    };
+    let result = solve(&puzzle)?;
+    layout.solve_pushes = Some(result.pushes);
+    layout.per_stone_min_pushes = result.per_stone_pushes.iter().min().copied().unwrap_or(0);
+
+    Some(layout)
 }
 
 /// Derive a fresh puzzle seed from the reset counter and a time sample, mixed
