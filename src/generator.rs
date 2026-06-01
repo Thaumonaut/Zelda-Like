@@ -29,6 +29,10 @@ pub struct GeneratedLayout {
     pub walls: Vec<(i32, i32)>,
     pub bowls: Vec<Vec<(i32, i32)>>,
     pub player: (i32, i32),
+    /// The single block the player must deliver to `main_goal` to win.
+    pub main_block: (i32, i32),
+    /// Target tile for `main_block`; win fires when the block rests there.
+    pub main_goal: (i32, i32),
     pub victory_pos: (i32, i32),
     pub seed: u64,
     /// Solver's optimal total push count.
@@ -232,39 +236,36 @@ fn room_is_valid(walls: &[(i32, i32)]) -> bool {
 /// bar — callers must surface a "generation failed" state rather than spawn
 /// a puzzle below the floor.
 pub fn generate_layout(seed: u64) -> Option<GeneratedLayout> {
-    let mut attempt_seed = seed;
+    // Gate-composition generator. The old reverse-scramble + solver-gate path
+    // is superseded by hand-authored, solver-verified gate templates that the
+    // composer stamps and chains; see `compose_layout`.
+    compose_layout(seed)
+}
 
-    // Per-stone push count from the solver's optimal solution (with retraces)
-    // gates every candidate. Higher tiers are aspirational; the lowest tier
-    // (at the absolute floor) is what most accepted puzzles will come from.
-    for &(count, min_per_block) in GEN_TIERS_PER_BLOCK {
-        // Sanity: every tier must respect the absolute floor.
-        debug_assert!(min_per_block >= ABSOLUTE_FLOOR_PER_STONE);
+/// Compose a room from gate templates. Stage 1a: a single gate, no randomness
+/// yet — this proves the main-block win condition and the channel/service-route
+/// geometry end to end before the multi-gate chaining lands in 1b.
+pub fn compose_layout(seed: u64) -> Option<GeneratedLayout> {
+    let m = crate::gates::parse_map(crate::gates::GATE_1A, crate::gates::GATE_1A_ORIGIN);
+    let walls = crate::gates::walls_filling_interior(&m.floors);
+    let main_block = m.main_block?;
+    let main_goal = m.main_goal?;
+    let player = m.player.unwrap_or(main_block);
 
-        for _ in 0..count {
-            let mut layout = try_generate(attempt_seed);
-            attempt_seed = mix_seed(attempt_seed);
-
-            if !no_goal_on_plate(&layout) {
-                continue;
-            }
-
-            let puzzle = build_puzzle(&layout);
-            let Some(result) = solve(&puzzle) else {
-                continue;
-            };
-            layout.solve_pushes = Some(result.pushes);
-            let min_per_stone =
-                result.per_stone_pushes.iter().min().copied().unwrap_or(0);
-            layout.per_stone_min_pushes = min_per_stone;
-
-            if min_per_stone >= min_per_block {
-                return Some(layout);
-            }
-        }
-    }
-
-    None
+    Some(GeneratedLayout {
+        goal_stones: Vec::new(),
+        blocker_stones: m.instrumental,
+        plates: Vec::new(),
+        walls,
+        bowls: Vec::new(),
+        player,
+        main_block,
+        main_goal,
+        victory_pos: main_goal,
+        seed,
+        solve_pushes: None,
+        per_stone_min_pushes: 0,
+    })
 }
 
 fn build_puzzle(layout: &GeneratedLayout) -> Puzzle {
@@ -393,6 +394,8 @@ fn try_generate(seed: u64) -> GeneratedLayout {
         walls,
         bowls,
         player,
+        main_block: player,
+        main_goal: victory_pos,
         victory_pos,
         seed,
         solve_pushes: None,

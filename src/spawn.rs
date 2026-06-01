@@ -161,6 +161,8 @@ pub fn apply_generated_layout(
     for &(gx, gy) in &layout.goal_stones {
         spawn_goal_stone(commands, gx, gy);
     }
+    spawn_main_goal(commands, layout.main_goal.0, layout.main_goal.1);
+    spawn_main_block(commands, layout.main_block.0, layout.main_block.1);
     spawn_player(commands, layout.player.0, layout.player.1);
 }
 
@@ -248,6 +250,50 @@ pub fn spawn_blocker_stone(commands: &mut Commands, gx: i32, gy: i32) {
         Stone,
         Pushable,
         GridTarget(pos.truncate()),
+        PuzzleEntity,
+    ));
+}
+
+/// The single main block the player delivers to the MainGoal tile to win.
+/// Pushed like any stone; gold so it reads as "the important one."
+pub fn spawn_main_block(commands: &mut Commands, gx: i32, gy: i32) {
+    let pos = grid(gx, gy);
+    let mut t = Transform::from_translation(pos);
+    t.translation.z = 0.6;
+    commands.spawn((
+        SpriteBundle {
+            sprite: Sprite {
+                color: Color::rgb(0.95, 0.75, 0.20),
+                custom_size: Some(Vec2::splat(BLOCK_HALF * 2.0)),
+                ..default()
+            },
+            transform: t,
+            ..default()
+        },
+        Stone,
+        Pushable,
+        MainBlock,
+        GridTarget(pos.truncate()),
+        PuzzleEntity,
+    ));
+}
+
+/// The target tile for the main block. Magenta so it reads as a goal socket
+/// distinct from the burnt-orange pressure plates.
+pub fn spawn_main_goal(commands: &mut Commands, gx: i32, gy: i32) {
+    let mut t = Transform::from_translation(grid(gx, gy));
+    t.translation.z = -0.1;
+    commands.spawn((
+        SpriteBundle {
+            sprite: Sprite {
+                color: Color::rgb(0.80, 0.30, 0.80),
+                custom_size: Some(Vec2::splat(TILE * 0.95)),
+                ..default()
+            },
+            transform: t,
+            ..default()
+        },
+        MainGoal,
         PuzzleEntity,
     ));
 }

@@ -1,0 +1,103 @@
+//! Gate templates and the ASCII map DSL used to author them.
+//!
+//! A map is a list of equal-length rows; the FIRST row is the highest `y`
+//! (top of the room). Cell at row `r`, col `c` maps to
+//! `(origin.0 + c, origin.1 - r)`. Characters:
+//!
+//! ```text
+//!   '#' wall                 '.' floor
+//!   'M' main block (floor)   'G' main goal tile (floor)
+//!   'B' instrumental block   '@' player start (floor)
+//! ```
+//!
+//! Any interior cell the map does NOT declare as floor becomes a wall (see
+//! `walls_filling_interior`), so the playable area is exactly the authored
+//! shape — that's what lets a small gate sit inside the larger room without
+//! the player wandering into undefined space.
+
+use crate::config::{GRID_X_MAX, GRID_X_MIN, GRID_Y_MAX, GRID_Y_MIN};
+
+#[derive(Default)]
+pub struct ParsedMap {
+    /// Every walkable cell the map declares.
+    pub floors: Vec<(i32, i32)>,
+    pub main_block: Option<(i32, i32)>,
+    pub main_goal: Option<(i32, i32)>,
+    /// Pushable obstacle blocks (blockers) that gate the main block's path.
+    pub instrumental: Vec<(i32, i32)>,
+    pub player: Option<(i32, i32)>,
+}
+
+/// Parse an ASCII map. `origin` is the (x, y) of the TOP-LEFT cell.
+pub fn parse_map(rows: &[&str], origin: (i32, i32)) -> ParsedMap {
+    let mut m = ParsedMap::default();
+    for (r, row) in rows.iter().enumerate() {
+        for (c, ch) in row.chars().enumerate() {
+            let cell = (origin.0 + c as i32, origin.1 - r as i32);
+            match ch {
+                '#' => {} // wall — simply not a floor cell
+                'M' => {
+                    m.floors.push(cell);
+                    m.main_block = Some(cell);
+                }
+                'G' => {
+                    m.floors.push(cell);
+                    m.main_goal = Some(cell);
+                }
+                'B' => {
+                    m.floors.push(cell);
+                    m.instrumental.push(cell);
+                }
+                '@' => {
+                    m.floors.push(cell);
+                    m.player = Some(cell);
+                }
+                _ => m.floors.push(cell), // '.' and anything else: floor
+            }
+        }
+    }
+    m
+}
+
+/// Every interior cell NOT in `floors` — the walls that confine the player to
+/// the authored area.
+pub fn walls_filling_interior(floors: &[(i32, i32)]) -> Vec<(i32, i32)> {
+    let mut walls = Vec::new();
+    for gx in GRID_X_MIN..=GRID_X_MAX {
+        for gy in GRID_Y_MIN..=GRID_Y_MAX {
+            let c = (gx, gy);
+            if !floors.contains(&c) {
+                walls.push(c);
+            }
+        }
+    }
+    walls
+}
+
+/// Stage 1a: one hand-authored gate. The main block `M` must reach goal `G`,
+/// but instrumental block `B` blocks the 1-wide channel they share. The
+/// player starts in a service row (bottom) connected to the channel only by
+/// cornered 1-wide stubs — passable to the player, impossible for a block to
+/// be pushed through. So the player must (1) push `B` up into the pocket to
+/// clear the channel, then (2) circle back via the service row to get behind
+/// `M` and push it across. Two forced, ordered steps.
+///
+/// ```text
+///   #############
+///   ######.######   <- pocket (B's destination)
+///   .....MB....G.   <- channel: M, gate block B, goal G
+///   .#####.######   <- connectors at the far-left and the gate column
+///   ...@...######   <- player service row
+///   #############
+/// ```
+pub const GATE_1A: &[&str] = &[
+    "#############",
+    "######.######",
+    ".....MB....G.",
+    ".#####.######",
+    "...@...######",
+    "#############",
+];
+
+/// Top-left origin of `GATE_1A` within the interior grid.
+pub const GATE_1A_ORIGIN: (i32, i32) = (-6, 2);

@@ -13,6 +13,7 @@
 
 mod components;
 mod config;
+mod gates;
 mod generator;
 mod hud;
 mod player;
@@ -63,6 +64,7 @@ fn main() {
                 player::player_movement,
                 player::process_push_charge.after(player::player_movement),
                 player::animate_blocks.after(player::process_push_charge),
+                puzzle::check_main_goal.after(player::animate_blocks),
                 puzzle::update_pressure_plates.after(player::animate_blocks),
                 puzzle::spawn_victory_item.after(puzzle::update_pressure_plates),
                 puzzle::pickup_victory_item.after(puzzle::spawn_victory_item),

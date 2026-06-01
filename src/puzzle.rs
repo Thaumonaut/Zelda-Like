@@ -89,6 +89,25 @@ pub fn pickup_victory_item(
     }
 }
 
+/// Win condition for composed (gate) puzzles: the main block resting on the
+/// main goal tile. Runs after `animate_blocks` so it sees the block's eased
+/// position settle onto the goal.
+pub fn check_main_goal(
+    mut game: ResMut<GameState>,
+    main_q: Query<&Transform, With<MainBlock>>,
+    goal_q: Query<&Transform, With<MainGoal>>,
+) {
+    if game.won {
+        return;
+    }
+    let (Ok(block), Ok(goal)) = (main_q.get_single(), goal_q.get_single()) else {
+        return;
+    };
+    if block.translation.distance(goal.translation) < TILE * 0.5 {
+        game.won = true;
+    }
+}
+
 pub fn request_reset(keys: Res<Input<KeyCode>>, mut ev: EventWriter<ResetPuzzleEvent>) {
     if keys.just_pressed(KeyCode::R) {
         ev.send(ResetPuzzleEvent);

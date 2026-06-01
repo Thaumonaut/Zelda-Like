@@ -20,6 +20,16 @@ pub struct Stone;
 #[derive(Component)]
 pub struct GoalStone;
 
+/// The single "main" block a room is built around. Pushed like any stone, but
+/// delivering it to the `MainGoal` tile is the win condition. Does not satisfy
+/// pressure plates.
+#[derive(Component)]
+pub struct MainBlock;
+
+/// The target tile for the `MainBlock`. Win fires when the block rests on it.
+#[derive(Component)]
+pub struct MainGoal;
+
 #[derive(Component)]
 pub struct Wall;
 
