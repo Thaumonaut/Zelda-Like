@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Dungeon Test</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #0a0a0e;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #ddd;
+    }
+    #bevy {
+      display: block;
+      margin: 0 auto;
+      width: 100vw;
+      height: 100vh;
+      outline: none;
+    }
+    #loading {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 18px;
+      letter-spacing: 0.05em;
+      opacity: 0.7;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="bevy" tabindex="0"></canvas>
+  <div id="loading">loading…</div>
+  <script type="module">
+    import init from './dungeon-test.js';
+
+    const onReady = () => {
+      const loading = document.getElementById('loading');
+      if (loading) loading.remove();
+      // Grab focus so keyboard input goes to the canvas immediately.
+      document.getElementById('bevy').focus();
+    };
+
+    init('./dungeon-test_bg.wasm').then(onReady).catch((err) => {
+      // winit on web exits its main loop by throwing — this is expected and
+      // not actually a failure. Treat it as a successful start.
+      const msg = String(err && err.message || err);
+      if (msg.includes("Using exceptions for control flow")) {
+        onReady();
+        return;
+      }
+      document.getElementById('loading').textContent = 'failed to load: ' + err;
+    });
+  </script>
+</body>
+</html>

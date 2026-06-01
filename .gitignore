@@ -1,0 +1,12 @@
+# Rust build artifacts
+/target
+
+# WASM build output
+/dist
+
+# Packaged POC archives (regenerated from source)
+dungeon-test.tar.gz
+dungeon-test.zip
+
+# OS / editor cruft
+.DS_Store
