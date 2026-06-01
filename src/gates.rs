@@ -90,6 +90,8 @@ pub fn walls_filling_interior(floors: &[(i32, i32)]) -> Vec<(i32, i32)> {
 ///   ...@...######   <- player service row
 ///   #############
 /// ```
+/// Kept as the minimal depth-1 reference gate for the 1b composer library.
+#[allow(dead_code)]
 pub const GATE_1A: &[&str] = &[
     "#############",
     "######.######",
@@ -100,4 +102,37 @@ pub const GATE_1A: &[&str] = &[
 ];
 
 /// Top-left origin of `GATE_1A` within the interior grid.
+#[allow(dead_code)]
 pub const GATE_1A_ORIGIN: (i32, i32) = (-6, 2);
+
+/// Stage 1b (validation): a genuine two-step dependency *chain*.
+///
+/// The main block `M` sits against blocker `B1`, which plugs the channel to
+/// goal `G`. `B1` can only be cleared by pushing it UP into the pocket, which
+/// requires standing in the 1-wide branch directly below it. The foot of that
+/// branch is a T-junction in the lower corridor, and blocker `B2` sits on the
+/// junction — so the player must first shove `B2` aside (rightward, into the
+/// dead-end stub) before the branch is reachable at all. `M` itself can't be
+/// pushed past `B1` until `B1` is gone, and the player can only get *behind*
+/// `M` via the far-left connector. Net forced order: **B2 → B1 → M**.
+///
+/// `M`/`B1` can't be cheesed by shoving `B1` sideways: `M` plugs `B1`'s left,
+/// and `B1`'s pocket is sealed except downward, so `B1` only moves up.
+///
+/// ```text
+///   ######.######   pocket (B1's destination)
+///   #....MB....G#   channel: M, gate block B1, goal G
+///   #.####.######   far-left connector + 1-wide branch to B1's push spot
+///   #.####.######
+///   #.@...B..####   service corridor: player @, junction block B2, dead-end stub
+/// ```
+pub const GATE_1B: &[&str] = &[
+    "######.######",
+    "#....MB....G#",
+    "#.####.######",
+    "#.####.######",
+    "#.@...B..####",
+];
+
+/// Top-left origin of `GATE_1B` within the interior grid.
+pub const GATE_1B_ORIGIN: (i32, i32) = (-6, 3);

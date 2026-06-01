@@ -40,7 +40,7 @@ pub fn generate_layout(seed: u64) -> Option<GeneratedLayout> {
 /// yet — proves the main-block win condition and the channel/service-route
 /// geometry end to end before multi-gate chaining lands in 1b.
 pub fn compose_layout(seed: u64) -> Option<GeneratedLayout> {
-    let m = crate::gates::parse_map(crate::gates::GATE_1A, crate::gates::GATE_1A_ORIGIN);
+    let m = crate::gates::parse_map(crate::gates::GATE_1B, crate::gates::GATE_1B_ORIGIN);
     let walls = crate::gates::walls_filling_interior(&m.floors);
     let main_block = m.main_block?;
     let main_goal = m.main_goal?;
