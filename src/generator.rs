@@ -40,7 +40,12 @@ pub fn generate_layout(seed: u64) -> Option<GeneratedLayout> {
 /// yet — proves the main-block win condition and the channel/service-route
 /// geometry end to end before multi-gate chaining lands in 1b.
 pub fn compose_layout(seed: u64) -> Option<GeneratedLayout> {
-    let m = crate::gates::parse_map(crate::gates::GATE_1B, crate::gates::GATE_1B_ORIGIN);
+    // Depth dial: pick a validated chain unit by its forced-dependency depth,
+    // varied by the seed so successive puzzles differ. (v0 selects from the
+    // authored library; stringing units into deeper chains is the next step.)
+    let depth = (seed % crate::gates::MAX_GATE_DEPTH as u64) as u32 + 1;
+    let (map, origin) = crate::gates::gate_for_depth(depth);
+    let m = crate::gates::parse_map(map, origin);
     let walls = crate::gates::walls_filling_interior(&m.floors);
     let main_block = m.main_block?;
     let main_goal = m.main_goal?;

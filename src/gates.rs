@@ -90,8 +90,8 @@ pub fn walls_filling_interior(floors: &[(i32, i32)]) -> Vec<(i32, i32)> {
 ///   ...@...######   <- player service row
 ///   #############
 /// ```
-/// Kept as the minimal depth-1 reference gate for the 1b composer library.
-#[allow(dead_code)]
+/// The minimal depth-1 reference gate: shove one blocker aside, then push the
+/// main block across.
 pub const GATE_1A: &[&str] = &[
     "#############",
     "######.######",
@@ -102,7 +102,6 @@ pub const GATE_1A: &[&str] = &[
 ];
 
 /// Top-left origin of `GATE_1A` within the interior grid.
-#[allow(dead_code)]
 pub const GATE_1A_ORIGIN: (i32, i32) = (-6, 2);
 
 /// Stage 1b (validation): a genuine two-step dependency *chain*.
@@ -136,3 +135,17 @@ pub const GATE_1B: &[&str] = &[
 
 /// Top-left origin of `GATE_1B` within the interior grid.
 pub const GATE_1B_ORIGIN: (i32, i32) = (-6, 3);
+
+/// Composer library, keyed by forced-dependency *depth* (number of blockers
+/// that must be cleared, in order, before the main block can reach the goal).
+/// This is the dial: higher depth selects a longer validated chain. Stringing
+/// units into still-deeper chains is the next step on top of this.
+pub fn gate_for_depth(depth: u32) -> (&'static [&'static str], (i32, i32)) {
+    match depth {
+        1 => (GATE_1A, GATE_1A_ORIGIN), // shove one blocker aside
+        _ => (GATE_1B, GATE_1B_ORIGIN), // two-step dependency chain
+    }
+}
+
+/// Number of distinct depths the library currently offers (depths 1..=MAX).
+pub const MAX_GATE_DEPTH: u32 = 2;
