@@ -74,13 +74,34 @@ pub fn walls_filling_interior(floors: &[(i32, i32)]) -> Vec<(i32, i32)> {
     walls
 }
 
-/// Stage 1a: one hand-authored gate. The main block `M` must reach goal `G`,
-/// but instrumental block `B` blocks the 1-wide channel they share. The
-/// player starts in a service row (bottom) connected to the channel only by
-/// cornered 1-wide stubs — passable to the player, impossible for a block to
-/// be pushed through. So the player must (1) push `B` up into the pocket to
-/// clear the channel, then (2) circle back via the service row to get behind
-/// `M` and push it across. Two forced, ordered steps.
+/// One hand-authored gate: an ASCII template plus where its top-left cell
+/// lands in the interior grid, and a short name for the HUD. The composer
+/// stamps one of these per puzzle; every gate in `GATES` is solver-verified
+/// solvable (see the `tests` module and `tools/`-style harness notes).
+pub struct Gate {
+    pub name: &'static str,
+    pub rows: &'static [&'static str],
+    pub origin: (i32, i32),
+}
+
+/// The hand-crafted gate library. Each entry is a self-contained reverse-
+/// Sokoban "part": a main block `M` the player must deliver to goal `G`, with
+/// instrumental blocks `B` that must be pre-cleared out of its path. They span
+/// a small difficulty range (push count in the comments) so the composer can
+/// vary intensity. New parts are authored here, verified solvable, then added.
+pub const GATES: &[Gate] = &[
+    Gate { name: "Service Detour", rows: GATE_DETOUR, origin: (-6, 2) }, // ~7 pushes
+    Gate { name: "Crossing", rows: GATE_VERT, origin: (-3, 4) },        // ~5 pushes
+    Gate { name: "Twin Detour", rows: GATE_TWIN, origin: (-6, 2) },     // ~12 pushes
+    Gate { name: "Triple Detour", rows: GATE_TRIO, origin: (-6, 2) },   // ~13 pushes
+];
+
+/// **Service Detour** (single blocker, horizontal). `M` and `B` share a 1-wide
+/// channel; the player starts in a service row reachable from the channel only
+/// by cornered 1-wide stubs — passable on foot, impossible to push a block
+/// through. So the player must (1) push `B` up into the pocket to clear the
+/// channel, then (2) circle back via the service row to get behind `M` and
+/// push it across. Two forced, ordered steps.
 ///
 /// ```text
 ///   #############
@@ -90,7 +111,7 @@ pub fn walls_filling_interior(floors: &[(i32, i32)]) -> Vec<(i32, i32)> {
 ///   ...@...######   <- player service row
 ///   #############
 /// ```
-pub const GATE_1A: &[&str] = &[
+pub const GATE_DETOUR: &[&str] = &[
     "#############",
     "######.######",
     ".....MB....G.",
@@ -99,5 +120,72 @@ pub const GATE_1A: &[&str] = &[
     "#############",
 ];
 
-/// Top-left origin of `GATE_1A` within the interior grid.
-pub const GATE_1A_ORIGIN: (i32, i32) = (-6, 2);
+/// **Crossing** (single blocker, vertical). The same idiom rotated 90°: `M`
+/// climbs a 1-wide vertical channel to `G`, but `B` sits in the way. A 1-wide
+/// channel block can only leave perpendicular to the channel, so `B`'s row is
+/// widened — the player stands on the far side and shoves `B` sideways into a
+/// pocket, then reaches below `M` via the two service columns and pushes it up.
+///
+/// ```text
+///   #######
+///   ###G###   <- goal at the top of the channel
+///   #.#.#.#   <- service columns flank the channel
+///   #..B..#   <- B's row is open both sides so it can be shoved aside
+///   #.#.#.#
+///   #.#M#.#   <- main block in the channel
+///   #.#.#.#
+///   #..@..#   <- bottom connector + player start
+///   #######
+/// ```
+pub const GATE_VERT: &[&str] = &[
+    "#######",
+    "###G###",
+    "#.#.#.#",
+    "#..B..#",
+    "#.#.#.#",
+    "#.#M#.#",
+    "#.#.#.#",
+    "#..@..#",
+    "#######",
+];
+
+/// **Twin Detour** (two blockers, horizontal). Two gate blocks, each with its
+/// own pocket and service-row connector; both must be cleared before `M` can
+/// run the length of the channel. Medium intensity (~12 pushes).
+///
+/// ```text
+///   #############
+///   ###.###.#####   <- two pockets
+///   .M.B...B...G.   <- channel: M, two gate blocks, goal
+///   .##.###.#####   <- left access + two connectors
+///   @........####   <- player service row
+///   #############
+/// ```
+pub const GATE_TWIN: &[&str] = &[
+    "#############",
+    "###.###.#####",
+    ".M.B...B...G.",
+    ".##.###.#####",
+    "@........####",
+    "#############",
+];
+
+/// **Triple Detour** (three blockers, horizontal). The hard tier — three
+/// forced pre-clears down a long channel (~13 pushes).
+///
+/// ```text
+///   #############
+///   ###.##.##.###   <- three pockets
+///   .M.B..B..B.G.   <- channel: M, three gate blocks, goal
+///   .##.##.##.###   <- left access + three connectors
+///   @.........###   <- player service row
+///   #############
+/// ```
+pub const GATE_TRIO: &[&str] = &[
+    "#############",
+    "###.##.##.###",
+    ".M.B..B..B.G.",
+    ".##.##.##.###",
+    "@.........###",
+    "#############",
+];

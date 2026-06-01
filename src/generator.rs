@@ -35,6 +35,9 @@ pub struct GeneratedLayout {
     pub main_goal: (i32, i32),
     pub victory_pos: (i32, i32),
     pub seed: u64,
+    /// Name of the hand-authored gate this layout was stamped from (HUD label).
+    /// Empty for layouts produced by the legacy scramble path.
+    pub gate_name: &'static str,
     /// Solver's optimal total push count.
     pub solve_pushes: Option<usize>,
     /// Worst (smallest) per-stone push count in the optimal solution.
@@ -242,15 +245,48 @@ pub fn generate_layout(seed: u64) -> Option<GeneratedLayout> {
     compose_layout(seed)
 }
 
-/// Compose a room from gate templates. Stage 1a: a single gate, no randomness
-/// yet — this proves the main-block win condition and the channel/service-route
-/// geometry end to end before the multi-gate chaining lands in 1b.
+/// Compose a room from the hand-crafted gate library. The seed deterministically
+/// picks a starting gate; we then rotate through the registry and return the
+/// first one the solver verifies solvable. Hand-authored gates are all solvable
+/// by construction, so the rotation is a safety net (e.g. against a future
+/// editing mistake), not an expected fallback. Returns `None` only if *no* gate
+/// solves — which surfaces as the generation-failed HUD state.
 pub fn compose_layout(seed: u64) -> Option<GeneratedLayout> {
-    let m = crate::gates::parse_map(crate::gates::GATE_1A, crate::gates::GATE_1A_ORIGIN);
+    let gates = crate::gates::GATES;
+    if gates.is_empty() {
+        return None;
+    }
+    let start = (mix_seed(seed) as usize) % gates.len();
+    for off in 0..gates.len() {
+        let gate = &gates[(start + off) % gates.len()];
+        if let Some(layout) = build_gate_layout(gate, seed) {
+            return Some(layout);
+        }
+    }
+    None
+}
+
+/// Parse one gate, build its confining walls, and solver-verify that the main
+/// block can actually reach the goal. The verification reuses the Sokoban
+/// solver by treating the main block as the lone goal stone and the main-goal
+/// tile as the lone plate; instrumental blocks become solver blockers. On
+/// success the optimal push count (total, and the main block's own share) is
+/// recorded for the HUD. Returns `None` if the gate is malformed or unsolvable.
+fn build_gate_layout(gate: &crate::gates::Gate, seed: u64) -> Option<GeneratedLayout> {
+    let m = crate::gates::parse_map(gate.rows, gate.origin);
     let walls = crate::gates::walls_filling_interior(&m.floors);
     let main_block = m.main_block?;
     let main_goal = m.main_goal?;
     let player = m.player.unwrap_or(main_block);
+
+    let puzzle = Puzzle {
+        walls: walls.clone(),
+        plates: vec![main_goal],
+        player_start: player,
+        initial_goals: vec![main_block],
+        initial_blockers: m.instrumental.clone(),
+    };
+    let result = solve(&puzzle)?;
 
     Some(GeneratedLayout {
         goal_stones: Vec::new(),
@@ -263,8 +299,9 @@ pub fn compose_layout(seed: u64) -> Option<GeneratedLayout> {
         main_goal,
         victory_pos: main_goal,
         seed,
-        solve_pushes: None,
-        per_stone_min_pushes: 0,
+        gate_name: gate.name,
+        solve_pushes: Some(result.pushes),
+        per_stone_min_pushes: result.per_stone_pushes.first().copied().unwrap_or(0),
     })
 }
 
@@ -398,6 +435,7 @@ fn try_generate(seed: u64) -> GeneratedLayout {
         main_goal: victory_pos,
         victory_pos,
         seed,
+        gate_name: "",
         solve_pushes: None,
         per_stone_min_pushes: 0,
     }
@@ -739,5 +777,88 @@ pub fn next_seed(reset_count: u32, time_nanos: u64) -> u64 {
         0xA5A5_A5A5_A5A5_A5A5_u64
     } else {
         s
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gates::{parse_map, walls_filling_interior, Gate, GATES};
+
+    /// Every cell a gate declares must sit inside the interior grid, or the
+    /// confining walls would clip it and `apply_generated_layout` would spawn
+    /// entities the player can't reach.
+    #[test]
+    fn gates_fit_interior() {
+        for gate in GATES {
+            let m = parse_map(gate.rows, gate.origin);
+            for &c in &m.floors {
+                assert!(
+                    in_interior(c),
+                    "gate \"{}\" floor cell {:?} is outside the interior grid",
+                    gate.name,
+                    c
+                );
+            }
+        }
+    }
+
+    /// Each gate must declare exactly one main block and one main goal — the
+    /// win condition depends on both being present.
+    #[test]
+    fn gates_have_main_block_and_goal() {
+        for gate in GATES {
+            let m = parse_map(gate.rows, gate.origin);
+            assert!(m.main_block.is_some(), "gate \"{}\" has no M", gate.name);
+            assert!(m.main_goal.is_some(), "gate \"{}\" has no G", gate.name);
+        }
+    }
+
+    fn solve_gate(gate: &Gate) -> Option<usize> {
+        let m = parse_map(gate.rows, gate.origin);
+        let walls = walls_filling_interior(&m.floors);
+        let main_block = m.main_block.unwrap();
+        let main_goal = m.main_goal.unwrap();
+        let player = m.player.unwrap_or(main_block);
+        let puzzle = Puzzle {
+            walls,
+            plates: vec![main_goal],
+            player_start: player,
+            initial_goals: vec![main_block],
+            initial_blockers: m.instrumental,
+        };
+        solve(&puzzle).map(|r| r.pushes)
+    }
+
+    /// The whole point of a hand-authored gate is that it's solvable. If an edit
+    /// ever breaks one, this fails loudly instead of shipping a softlock.
+    #[test]
+    fn every_gate_is_solvable() {
+        for gate in GATES {
+            let pushes = solve_gate(gate)
+                .unwrap_or_else(|| panic!("gate \"{}\" is unsolvable", gate.name));
+            assert!(
+                pushes > 0,
+                "gate \"{}\" solves in zero pushes (already on goal?)",
+                gate.name
+            );
+        }
+    }
+
+    /// `compose_layout` should always return one of the library gates for any
+    /// seed, and selection should actually depend on the seed (not a constant).
+    #[test]
+    fn compose_selects_gates_by_seed() {
+        let mut names = std::collections::HashSet::new();
+        for i in 0..256u64 {
+            let layout = compose_layout(next_seed(i as u32, i)).expect("a gate should compose");
+            assert!(layout.solve_pushes.is_some());
+            names.insert(layout.gate_name);
+        }
+        assert!(
+            names.len() > 1,
+            "seed-driven selection only ever picked one gate: {:?}",
+            names
+        );
     }
 }

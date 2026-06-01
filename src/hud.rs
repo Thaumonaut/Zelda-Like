@@ -35,19 +35,21 @@ pub fn show_status(
     let total = if game.last_min_pushes == 0 {
         "?".to_string()
     } else {
-        format!("{}p", game.last_min_pushes)
+        format!("{} pushes", game.last_min_pushes)
+    };
+    let gate = if game.last_gate_name.is_empty() {
+        "—"
+    } else {
+        game.last_gate_name
     };
     text.sections[0].value = format!(
-        "WASD/Arrows — push the BLUE stones onto plates. Brown stones are blockers. R for new.\n\
-         Puzzle #{}  seed {:08x}   Goals {}  Blockers {}   Min {}p/stone  Total {}   Held {}/{}",
+        "WASD/Arrows — push the GOLD block onto the magenta goal. Brown blocks are in the way. R for new.\n\
+         Puzzle #{}  seed {:08x}   Gate \"{}\"   Blockers {}   Optimal {}",
         game.reset_count,
         game.last_seed,
-        game.last_goal_count,
+        gate,
         game.last_blocker_count,
-        game.last_per_stone_min,
         total,
-        reactions.plates_active,
-        reactions.plates_total,
     );
 }
 

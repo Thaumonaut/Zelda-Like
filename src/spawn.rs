@@ -116,6 +116,7 @@ pub fn apply_generated_layout(
     reactions.plates_active = 0;
     reactions.plates_total = layout.plates.len() as u32;
     game.last_seed = layout.seed;
+    game.last_gate_name = layout.gate_name;
     game.last_goal_count = layout.goal_stones.len() as u32;
     game.last_blocker_count = layout.blocker_stones.len() as u32;
     game.last_plate_count = layout.plates.len() as u32;

@@ -16,6 +16,8 @@ pub struct GameState {
     pub victory_spawned: bool,
     pub reset_count: u32,
     pub last_seed: u64,
+    /// Name of the hand-authored gate the current puzzle was stamped from.
+    pub last_gate_name: &'static str,
     pub last_goal_count: u32,
     pub last_blocker_count: u32,
     pub last_plate_count: u32,
